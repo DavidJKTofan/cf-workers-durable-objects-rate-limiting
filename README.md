@@ -2,6 +2,18 @@
 
 An independent third-party educational MVP showing a **hard $2.00 trial budget** on Cloudflare Workers and SQLite-backed Durable Objects. The demo is provided **AS IS, without warranty**. See the [MVP disclaimer](NOTICE.md) and the separate [Cloudflare component notice](CLOUDFLARE-NOTICE.md).
 
+## Technology stack
+
+| Layer | What we used |
+| --- | --- |
+| Browser UI | Plain HTML, CSS, and JavaScript modules. There is no web framework. [Vite](https://vite.dev/) and the Cloudflare Vite plugin build and serve the UI during local development. |
+| Hosting and API | [Cloudflare Workers](https://developers.cloudflare.com/workers/) run the TypeScript API using the native `Request` and `Response` APIs. Workers Static Assets serve the browser build on `workers.dev` and the signup custom domain. |
+| Budget and storage | [SQLite-backed Durable Objects](https://developers.cloudflare.com/durable-objects/) keep one `TrialLedger` per trial account. SQLite transactions enforce the $2 cap, store request attempts for safe replay, and persist signup sessions. |
+| Demo authentication | On-screen verification codes, HTTP-only session cookies, and a Workers Rate Limiting binding for verification code, signup, and login requests. |
+| Inference | The public labs simulate model calls. The [operator-only live lab](#live-lab-ai-gateway-logs-and-costs) runs Llama 3.3 70B and GLM-4.7-Flash through the Workers AI binding and AI Gateway. The [optional paid pilot](#optional-a-paid-ai-gateway-pilot) routes OpenAI calls through AI Gateway. |
+| Observability | [Workers Observability](#workers-observability-find-a-trials-request-decisions) shows spend decisions and sampled traces. [Durable Objects Data Studio](#durable-objects-data-studio-inspect-the-actual-ledger) lets operators inspect the SQLite ledger. |
+| Development and testing | Node.js and npm run the local toolchain. The Cloudflare CLI (`cf`) handles development, binding types, builds, and deployments. Vitest and Cloudflare’s Vitest plugin test the Worker and its SQLite Durable Object in `workerd`. |
+
 ## See the cap in action
 
 [Open the live signup demo](https://signup.automatic-demo.com/). Get an on-screen verification code for a generated `example.test` address, enter it, then open the $2 ledger. Save the address and login key if you want to sign out and return to the same balance. The verification code is single-use and the demo does not send email. Production bot controls such as Turnstile are separate from this simulated signup.
