@@ -1,0 +1,25 @@
+{
+	"name": "cf-workers-durable-objects-rate-limiting",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "cf dev",
+		"build": "cf build",
+		"deploy": "cf deploy",
+		"check": "npm run typecheck && npm test",
+		"test": "vitest run",
+		"typecheck": "cf workers types && tsc --noEmit"
+	},
+	"devDependencies": {
+		"@cloudflare/vite-plugin": "2.2.0",
+		"@cloudflare/vitest-plugin": "1.13.0",
+		"@types/node": "22.20.8",
+		"cf": "^1.2.0",
+		"typescript": "^7.0.2",
+		"vite": "^8.0.0",
+		"vitest": "5.1.2"
+	},
+	"engines": {
+		"node": "^22.19.0 || ^24.11.0 || >=26.0.0"
+	}
+}

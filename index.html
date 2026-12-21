@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="description" content="A live Cloudflare Durable Object ledger that enforces a two-dollar trial credit cap." />
+		<meta name="theme-color" content="#f5f1e8" />
+		<title>Trial Spend Gate — $2 Credit Lab</title>
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="/ui/style.css" />
+		<script type="module" src="/ui/main.js"></script>
+	</head>
+	<body>
+		<main class="page">
+			<header class="masthead">
+				<span class="wordmark"><span aria-hidden="true">▧</span> Spend gate lab</span>
+				<span class="environment" id="environment">Live ledger · simulated charges</span>
+			</header>
+			<section id="identity" class="identity" aria-labelledby="identity-title" hidden>
+				<div class="identity-intro">
+					<p class="eyebrow">Live trial · Simulated spend</p>
+					<h1 id="identity-title">Start a <em>$2 trial.</em></h1>
+					<p>Open an account, then race eight simultaneous requests against its credit limit. Come back with your demo login key to see the same balance.</p>
+					<ol class="identity-steps">
+						<li>Verify a demo address</li>
+						<li>Fund one ledger with $2.00</li>
+						<li>Watch the gate decide what runs</li>
+					</ol>
+				</div>
+				<div class="panel identity-panel">
+					<nav aria-label="Trial account">
+						<a id="register-link" href="/register">Sign up</a>
+						<a id="login-link" href="/login">Log in</a>
+					</nav>
+					<div id="register-options" hidden>
+						<h2>Create a demo account</h2>
+						<p class="caption">Use a generated address. The verification code appears here in place of an email.</p>
+						<button class="burst" id="get-code" type="button">Get demo verification code <span aria-hidden="true">↗</span></button>
+						<form id="register-form" method="post" hidden>
+							<dl class="demo-inbox">
+								<dt>Demo address</dt><dd id="issued-email"></dd>
+								<dt>Verification code</dt><dd id="issued-code"></dd>
+							</dl>
+							<label for="verification-code">Enter the six-digit code</label>
+							<input id="verification-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required />
+							<button class="burst" type="submit">Verify and open the trial <span aria-hidden="true">↗</span></button>
+						</form>
+					</div>
+					<form id="login-form" method="post" hidden>
+						<h2>Return to your ledger</h2>
+						<p class="caption">Enter the demo address and login key shown when you signed up.</p>
+						<label for="login-email">Demo address</label>
+						<input id="login-email" type="email" autocomplete="off" spellcheck="false" maxlength="51" required />
+						<label for="login-key">Demo login key</label>
+						<input id="login-key" type="password" autocomplete="off" minlength="32" maxlength="32" required />
+						<button class="burst" type="submit">Open my ledger <span aria-hidden="true">↗</span></button>
+					</form>
+					<div id="signup-result" hidden>
+						<h2>Your trial is ready</h2>
+						<p class="caption">Save your address and login key if you want to return. This is the only time the key is shown.</p>
+						<dl class="demo-inbox">
+							<dt>Demo address</dt><dd id="account-email"></dd>
+							<dt>Demo login key</dt><dd id="account-key"></dd>
+						</dl>
+						<a class="burst" href="/lab">Open my $2 ledger <span aria-hidden="true">↗</span></a>
+					</div>
+					<p class="caption" role="status" id="auth-message"></p>
+				</div>
+			</section>
+			<div id="lab" hidden>
+			<section class="intro" aria-labelledby="title">
+				<p class="eyebrow">Cloudflare Workers / Durable Objects</p>
+				<h1 id="title">Draw the line at <em>$2.</em></h1>
+				<p id="lab-description">Make simultaneous inference requests and watch a single account ledger decide which calls can run. Every admitted call reserves its maximum possible charge first.</p>
+				<div id="trial-session" class="trial-session" hidden>
+					<span id="trial-email"></span>
+					<button type="button" class="quiet" id="sign-out">Sign out</button>
+				</div>
+			</section>
+			<div class="workbench">
+				<section class="ledger panel" aria-labelledby="ledger-title">
+					<div class="section-head">
+						<div>
+							<p class="eyebrow">01 / Account ledger</p>
+							<h2 id="ledger-title">Credit available</h2>
+						</div>
+						<button type="button" class="quiet" id="refresh" disabled>Refresh</button>
+					</div>
+					<div class="balance" id="available">—</div>
+					<div class="limit">of <strong id="cap">$2.00</strong> trial credit</div>
+					<div class="meter" aria-hidden="true">
+						<div id="settled-bar"></div>
+						<div id="reserved-bar"></div>
+					</div>
+					<dl class="metrics">
+						<div><dt><span class="swatch charged"></span> Settled</dt><dd id="settled">—</dd></div>
+						<div><dt><span class="swatch reserved"></span> Reserved</dt><dd id="reserved">—</dd></div>
+						<div><dt>Of which held</dt><dd id="held">—</dd></div>
+					</dl>
+					<p class="caption">Reserved credit is set aside for requests that haven’t settled. It includes held credit for requests whose charge is still unknown.</p>
+					<p id="ledger-precision" class="caption ledger-note" hidden>Balances are rounded to cents. The gate uses full precision; each reply shows smaller charges in fractions of a cent.</p>
+				</section>
+				<section class="controls panel" aria-labelledby="controls-title">
+					<p class="eyebrow">02 / Requests</p>
+					<h2 id="controls-title">Try the gate</h2>
+					<div id="sim-controls">
+						<button type="button" class="burst" id="burst" disabled>Race eight × $0.50 <span aria-hidden="true">↗</span></button>
+						<p class="caption">On a fresh account, exactly four calls can go through.</p>
+						<div class="actions">
+							<button type="button" data-scenario="exact" disabled><span>Exact charge</span><span>$0.50</span></button>
+							<button type="button" data-scenario="partial" disabled><span>Reserve $0.45, settle $0.20</span><span>$0.25 released</span></button>
+							<button type="button" data-scenario="timeout" disabled><span>Simulate a timeout</span><span>$0.25 held</span></button>
+							<button type="button" data-scenario="penny" disabled><span>Try one more cent</span><span>$0.01</span></button>
+						</div>
+					</div>
+					<form class="live-form" id="unlock-lab" method="post" hidden>
+						<label for="operator-key">Operator key</label>
+						<input id="operator-key" type="password" required minlength="32" maxlength="500" autocomplete="off" />
+						<button type="submit" class="burst" id="unlock-button">Unlock live lab <span aria-hidden="true">↗</span></button>
+					</form>
+					<form id="live-controls" class="live-form" method="post" hidden>
+						<label for="model">Model</label>
+						<select id="model" aria-describedby="model-reserve"></select>
+						<p id="model-reserve" class="caption"></p>
+						<p class="chat-empty" id="chat-empty">Start with a question, then ask a follow-up to see how conversation context affects token usage.</p>
+						<ol class="chat-thread" id="chat-thread" role="log" aria-label="Conversation"></ol>
+						<label for="chat-prompt">Your message</label>
+						<textarea id="chat-prompt" rows="3" placeholder="Type a question or a short instruction…" aria-describedby="chat-context" required></textarea>
+						<p id="chat-context" class="caption"></p>
+						<div class="chat-actions">
+							<button type="button" class="quiet" id="new-chat" disabled>New chat</button>
+							<button type="submit" class="burst" id="infer" disabled>Send message <span aria-hidden="true">↗</span></button>
+						</div>
+					</form>
+					<div class="actions replay-action">
+						<button type="button" id="replay" disabled><span id="replay-label">Replay the last request</span><span>same key</span></button>
+					</div>
+				</section>
+			</div>
+			<section id="gate-flow" class="gate-flow panel" aria-labelledby="gate-flow-title" data-stage="ready" data-provider="idle">
+				<p class="eyebrow">03 / Request path</p>
+				<h2 id="gate-flow-title">Follow a request</h2>
+				<p class="caption" id="gate-caption">The Worker checks with the ledger before it runs the simulator, then reports the result back to the ledger.</p>
+				<div class="gate-map">
+					<div class="gate-node gate-browser">
+						<span class="eyebrow">Request</span>
+						<h3>Browser</h3>
+						<p>Sends the request and a key that stays the same on replay.</p>
+					</div>
+					<svg class="gate-wire gate-entry" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+						<path class="gate-wide" d="M0 50H100" pathLength="100" />
+						<path class="gate-narrow" d="M50 0V100" pathLength="100" />
+					</svg>
+					<div class="gate-node gate-worker">
+						<span class="eyebrow">Spend gate</span>
+						<h3>Cloudflare Worker</h3>
+						<p>Sets the maximum charge and runs only approved requests.</p>
+					</div>
+					<svg class="gate-wire gate-branches" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+						<path class="gate-ledger-wire gate-wide" d="M0 50H40V25H100" pathLength="100" />
+						<path class="gate-provider-wire gate-wide" d="M0 50H40V75H100" pathLength="100" />
+						<path class="gate-ledger-wire gate-narrow" d="M50 0V50H25V100" pathLength="100" />
+						<path class="gate-provider-wire gate-narrow" d="M50 0V50H75V100" pathLength="100" />
+					</svg>
+					<div class="gate-node gate-ledger">
+						<span class="eyebrow">Durable Object · SQLite</span>
+						<h3>Trial ledger</h3>
+						<p id="gate-ledger-detail">One per account. Checks the balance, records attempts, and updates credit.</p>
+					</div>
+					<div class="gate-node gate-provider">
+						<span class="eyebrow" id="provider-kind">In the Worker</span>
+						<h3 id="provider-title">Inference simulator</h3>
+						<p id="provider-detail">Returns example usage or simulates an unknown charge.</p>
+					</div>
+				</div>
+				<p class="gate-status" role="status">
+					<strong id="gate-flow-label" class="tag">Ready</strong>
+					<span id="gate-flow-detail">Run a scenario to see which components it reaches.</span>
+				</p>
+			</section>
+			<section class="activity panel" aria-labelledby="activity-title">
+				<div class="section-head">
+					<div>
+						<p class="eyebrow">04 / Request log</p>
+						<h2 id="activity-title">Gate decisions</h2>
+					</div>
+					<button type="button" class="quiet" id="new-account">New demo account</button>
+				</div>
+				<p role="status" id="message">Opening your demo account…</p>
+				<ul id="activity" aria-label="Recent gate decisions"></ul>
+			</section>
+			<details id="dashboard-tools" class="dashboard-tools panel" hidden>
+				<summary>Inspect this trial in Cloudflare Dashboard</summary>
+				<p class="caption">These links require access to the Cloudflare account running this Worker.</p>
+				<div class="dashboard-links">
+					<div>
+						<a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages/observability" target="_blank" rel="noopener noreferrer">Workers Observability ↗</a>
+						<p class="caption">Paste this query into the <strong>Events</strong> search bar to see settled, held, and denied requests.</p>
+						<label for="events-query">Events query</label>
+						<div class="dashboard-copy">
+							<input id="events-query" readonly spellcheck="false" />
+							<button type="button" class="quiet" data-copy="events-query">Copy query</button>
+						</div>
+					</div>
+					<div>
+						<a href="https://dash.cloudflare.com/?to=/:account/workers/durable-objects" target="_blank" rel="noopener noreferrer">Durable Object Instances ↗</a>
+						<p class="caption">Select <strong>TrialLedger → Data Studio</strong>, then look up this instance by name.</p>
+						<label for="instance-name">Instance name</label>
+						<div class="dashboard-copy">
+							<input id="instance-name" readonly spellcheck="false" />
+							<button type="button" class="quiet" data-copy="instance-name">Copy name</button>
+						</div>
+					</div>
+				</div>
+				<p id="dashboard-message" class="caption" role="status"></p>
+			</details>
+			</div>
+			<footer id="footer">Independent technical demo · No model calls from this page.</footer>
+		</main>
+	</body>
+</html>
